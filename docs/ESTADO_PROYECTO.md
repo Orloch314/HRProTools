@@ -1,8 +1,38 @@
 # Estado del proyecto HR ProTools
 
-**Fecha:** 26/11/2026
+**Fecha:** 28/11/2026
 **Fase actual:** Fase 5/5 - cierre funcional del MVP
 **Estado:** MVP publicado en el VPS de pruebas, incluida la corrección del código de grupo. Las auditorías y preparaciones anteriores se conservan como registros históricos.
+
+## Corrección de correo e invitaciones — 28/11/2026
+
+### Diagnóstico y causa raíz
+
+- El contacto reside en `Person.Email` del esquema tenant. `Employment` referencia a esa persona y conserva su propio Id/legajo. El acceso reside en `auth.AspNetUsers`: `Email`/`NormalizedEmail`, `UserName`/`NormalizedUserName`, confirmación, sello de seguridad y fechas de invitación; el enlace estable es `TenantId + PersonId`, con `ActiveEmploymentId` para el vínculo vigente.
+- El alta normal crea persona/vínculo; Identity se prepara al invitar, incluida la casilla de invitación del alta, o se asocia explícitamente una cuenta existente. Antes, `UpdatePersonAsync` cambiaba solo el contacto. `InviteAsync` buscaba por el nuevo email: podía no encontrar la cuenta ya vinculada a la persona, intentar otra alta y chocar con el índice único persona/tenant, mientras la cuenta anterior y su token seguían válidos. La ficha de acceso podía mostrar el correo anterior.
+- Además, la fecha de invitación se guardaba antes de conocer el resultado SMTP y no se distinguían cuenta activa e invitación pendiente. El cambio estándar de email no mantenía la ficha ni un estado administrativo pendiente verificable.
+
+### Comportamiento corregido
+
+- **Sin cuenta:** guardar el nuevo contacto y utilizarlo en la futura invitación. **Cuenta pendiente:** actualizar la misma cuenta por persona/tenant, normalizar ambos identificadores mediante Identity, mantenerla inactiva/no confirmada y rotar SecurityStamp. Los enlaces anteriores quedan invalidados; guardar no envía automáticamente otro mensaje. El siguiente reinvío genera un enlace nuevo exclusivamente para la dirección corregida. Se reparan también divergencias históricas contacto/cuenta al preparar el reinvío, sin duplicar ni reasignar cuentas por email.
+- **Cuenta establecida, incluso desactivada:** nunca se reutiliza el alta/invitación para sustituir su contraseña. Un cambio solicita verificación al nuevo email y conserva el acceso/contacto anterior hasta confirmar la posesión. Estado pendiente en `auth.AspNetUserTokens`, proveedor/nombre propios, con email, fecha, hash SHA-256 del token y estado de entrega; no se almacena allí un enlace utilizable. No se agregan tablas/columnas ni migraciones.
+- Enlaces de cambio de email: token Identity de 24 h ligado al usuario/sello, comparación con la última solicitud pendiente y hash, rechazo de inválidos/vencidos/reemplazados/usados. GET solo muestra confirmación; POST con antiforgery aplica el cambio. La confirmación no inicia sesión automáticamente; actualiza Email/UserName y sus normalizados, confirma el email, elimina el pendiente y rota SecurityStamp. La dirección anterior deja de identificar el login; contraseña, roles, usuario y vínculos se conservan.
+- Política de sesiones: cookies Identity y circuitos Blazor se revalidan en un máximo de 30 segundos; una confirmación en la sesión del mismo usuario cierra esa sesión. Se intenta un aviso sin contraseñas ni enlaces de acceso al correo anterior. Si ese aviso falla, no se revierte el cambio ya confirmado.
+- Contacto tenant e Identity comparten una transacción PostgreSQL sobre la misma conexión, con esquema validado y search_path local a la transacción. Bloqueo por persona para serializar corrección, reinvío y confirmación; reserva breve de direcciones para evitar conflictos entre cuentas. El envío ocurre después del commit: un fallo SMTP conserva el cambio/pendiente. Solo se indica aceptación SMTP cuando el transporte terminó correctamente; las fechas antiguas de entrega no verificable no se presentan como envíos confirmados.
+- Validación de formato/longitud y normalización Identity; duplicados de identidad global y direcciones pendientes de otras cuentas rechazados. Cambios administrativos restringidos en backend a Administrador Tenant activo del mismo grupo. La gestión propia de `/Account/Manage/Email` usa el mismo flujo, exclusivamente para la identidad autenticada. No hay reasignación automática de personas por coincidencia de correo.
+- Se registra en `platform.operation_log` quién solicitó/corrigió/confirmó, dirección anterior/nueva y resultado de entrega, sin tokens ni contraseñas. Los cambios no alteran legajos, roles ni historiales laborales/salariales.
+
+### Interfaz y archivos
+
+- Ruta: **Funcionarios → Ficha → Acceso al sistema**. Muestra contacto, email de acceso/invitación, estado de cuenta/invitación, aceptación SMTP verificada y nuevo email pendiente. Administrador: **Corregir correo → Guardar → Reenviar invitación**; con cuenta establecida: **Solicitar cambio → verificación enviada al nuevo correo → confirmar dirección**. El destinatario siguiente aparece antes de enviar. RR. HH. sin rol administrador no recibe controles de modificación.
+- El editor de nómina utiliza la misma operación; comunica expresamente cuando la verificación sigue pendiente. `/Account/Manage/Email` y `/Account/ConfirmEmailChange` comparten la lógica y muestran mensajes españoles. Solo las invitaciones pendientes conservan el mecanismo manual existente; un cambio de cuenta activa no expone al administrador un enlace de confirmación que sustituya la prueba de posesión.
+- Archivos aplicativos: `Services/EmployeeIdentityEmailService.cs` (coordinación/token/consistencia), `EmployeeAccessService.cs`, `TenantDataService.cs`, `InvitationAcceptanceService.cs`, `Program.cs`, las páginas `TenantEmployees`, `TenantEmployeeDetails`, `Account/Manage/Email` y `Account/ConfirmEmailChange`. Pruebas: `tests/HRProTools.Tests/EmployeeEmailTests.cs`. Sin cambios de reglas laborales, vacaciones/permisos/ausencias, salarios, calendarios, importaciones, Astro ni aplicaciones ajenas.
+
+### Pruebas y actualización
+
+- PostgreSQL 18 local, base separada `hrprotools_email_qa`, personas/tenants/cuentas sintéticas y transporte de correo capturado (ningún envío real). Los escenarios crean y limpian exclusivamente sus propios registros/esquemas. Cubren alta con email incorrecto, corrección antes/después de preparación/envío, destinatario nuevo, rechazo de tokens previos incluso cambiando el email del enlace, cuenta única, Ids/legajo/roles/historiales conservados, normalizados, reenvíos repetidos, cuenta activa, confirmaciones inválidas/vencidas/reemplazadas, fallos SMTP, duplicados, permisos/tenant, sesiones y confirmaciones concurrentes.
+- Prueba HTTP real con el binario Web Release en proceso QA aislado: GET no consume la confirmación, POST confirma, no concede sesión automáticamente, login con la nueva dirección correcto, ruta propia autenticada accesible y login con la antigua rechazado. No se probaron estos cambios editando cuentas reales del VPS.
+- Build Release: **0 errores, 0 advertencias**. Primer bloque dirigido: **11/11 correctas**; prueba HTTP adicional: **1/1 correcta**. Suite completa Release: **124 superadas, 0 fallidas, 0 omitidas**, 2 min 48 s. Actualización controlada del VPS pendiente de activación del paquete de esta revisión. **Migraciones: ninguna.**
 
 ## Código automático del grupo — 26/11/2026
 

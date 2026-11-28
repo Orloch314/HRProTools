@@ -66,7 +66,9 @@ public sealed record EmployeeRow(
 public sealed class TenantDataService(
     CurrentTenantService currentTenant,
     TenantDbContextFactory contextFactory,
-    IServiceScopeFactory scopeFactory)
+    IServiceScopeFactory scopeFactory,
+    Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider authentication,
+    Microsoft.AspNetCore.Authorization.IAuthorizationService authorization)
 {
     private async Task<(Tenant Tenant, TenantDbContext Db)> OpenAsync(CancellationToken cancellationToken)
     {
@@ -330,20 +332,15 @@ public sealed class TenantDataService(
         }
     }
 
-    public async Task UpdatePersonAsync(Guid employmentId, string givenNames, string familyNames, string email, string phone, CancellationToken cancellationToken = default)
+    public async Task<EmployeeEmailResult> UpdatePersonAsync(Guid employmentId, string givenNames, string familyNames, string email, string phone, CancellationToken cancellationToken = default)
     {
-        var (_, db) = await OpenAsync(cancellationToken);
-        await using (db)
-        {
-            var employment = await db.Employments.Include(x => x.Person).SingleAsync(x => x.Id == employmentId, cancellationToken);
-            employment.Person.GivenNames = givenNames.Trim();
-            employment.Person.FamilyNames = familyNames.Trim();
-            employment.Person.Email = email.Trim();
-            employment.Person.Phone = phone.Trim();
-            employment.Person.UpdatedAtUtc = DateTimeOffset.UtcNow;
-            employment.UpdatedAtUtc = DateTimeOffset.UtcNow;
-            await db.SaveChangesAsync(cancellationToken);
-        }
+        var state = await authentication.GetAuthenticationStateAsync();
+        if (!(await authorization.AuthorizeAsync(state.User, null, HRProTools.Web.Security.AppPolicies.TenantAdministration)).Succeeded)
+            throw new UnauthorizedAccessException("Solo el administrador tenant puede modificar estos datos y el correo.");
+        var tenant = await currentTenant.GetRequiredAsync(cancellationToken);
+        await using var scope = scopeFactory.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<EmployeeIdentityEmailService>().UpdatePersonAsync(tenant, employmentId,
+            state.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value, givenNames, familyNames, email, phone, cancellationToken);
     }
 
     public async Task ChangeAssignmentAsync(Guid employmentId, Guid departmentId, Guid positionId, DateOnly effectiveDate, CancellationToken cancellationToken = default)

@@ -48,7 +48,7 @@ else if (profile is not null)
                 <div><span>Cédula</span><strong>@profile.General.DocumentNumber</strong></div>
                 <div><span>Nombres</span><strong>@profile.General.GivenNames</strong></div>
                 <div><span>Apellidos</span><strong>@profile.General.FamilyNames</strong></div>
-                <div><span>Email</span><strong>@Display(profile.General.Email)</strong></div>
+                <div><span>Correo de contacto</span><strong>@Display(profile.General.Email)</strong></div>
                 <div><span>Celular</span><strong>@Display(profile.General.Phone)</strong></div>
                 <div><span>Legajo consultado</span><strong>@profile.General.EmployeeNumber</strong></div>
                 <div><span>Empresa</span><strong>@profile.General.Company</strong></div>
@@ -97,11 +97,40 @@ else if (profile is not null)
     }
     else if (tab == AccessTab)
     {
-        <section class="panel"><h2>Acceso al sistema</h2>@if(!string.IsNullOrWhiteSpace(accessMessage)){<div class="notice @(accessError?"notice-error":"notice-success")">@accessMessage</div>}<div class="detail-grid"><div><span>Correo</span><strong>@Display(accessInfo?.Email ?? profile.General.Email)</strong></div><div><span>Estado</span><strong>@(accessInfo?.Status??"Sin usuario")</strong></div><div><span>Roles</span><strong>@(accessInfo is null||accessInfo.Roles.Count==0?"-":string.Join(", ",accessInfo.Roles))</strong></div><div><span>Invitación</span><strong>@(accessInfo?.InvitationSentAtUtc?.ToLocalTime().ToString("dd/MM/yyyy HH:mm")??"No enviada")</strong></div></div>
-        <div class="logo-actions"><button class="btn-primary" @onclick="InviteAsync">@(accessInfo?.Status=="Invitación pendiente"?"Reenviar invitación":"Enviar invitación")</button>@if(accessInfo?.Status=="Activo"){<button class="btn-danger" @onclick="()=>SetAccessAsync(false)">Desactivar acceso</button>}else if(accessInfo?.Status=="Inactivo"){<button class="btn-secondary" @onclick="()=>SetAccessAsync(true)">Reactivar acceso</button>}</div>
-        @if(!string.IsNullOrWhiteSpace(manualInvitationLink)){<p class="invitation-box"><strong>Enlace manual:</strong> <a href="@manualInvitationLink">@manualInvitationLink</a></p>}
-        @if(accessInfo?.Status=="Sin usuario"){<h3>Asociar cuenta existente</h3><div class="form-grid"><label><span>Correo de la cuenta</span><input type="email" @bind="associateEmail"/></label></div><button class="btn-secondary" @onclick="AssociateAsync">Asociar</button>}
-        @if(accessInfo is not null && accessInfo.Status!="Sin usuario"){<h3>Roles</h3><div class="weekday-grid"><label><input type="checkbox" checked disabled/> Employee</label><label><InputCheckbox @bind-Value="roleApprover"/> Approver</label><label><InputCheckbox @bind-Value="roleHr"/> HumanResources</label><label><InputCheckbox @bind-Value="roleTenantAdmin"/> TenantAdministrator</label></div><button class="btn-secondary" @onclick="SaveRolesAsync">Guardar roles</button>}
+        <section class="panel">
+        <h2>Acceso al sistema</h2>
+        @if (!string.IsNullOrWhiteSpace(accessMessage)) { <div class="notice @(accessError ? "notice-error" : "notice-success")">@accessMessage</div> }
+        <div class="detail-grid">
+            <div><span>Correo de contacto</span><strong>@Display(profile.General.Email)</strong></div>
+            <div><span>Correo de acceso / invitación</span><strong>@Display(accessInfo?.Email)</strong></div>
+            <div><span>Estado de la cuenta</span><strong>@(accessInfo?.Status ?? "Sin usuario")</strong></div>
+            <div><span>Roles</span><strong>@(accessInfo is null || accessInfo.Roles.Count == 0 ? "-" : string.Join(", ", accessInfo.Roles))</strong></div>
+            <div><span>Estado de la invitación</span><strong>@(accessInfo?.InvitationStatus ?? "No preparada")</strong></div>
+            <div><span>Última invitación aceptada por SMTP</span><strong>@(accessInfo?.InvitationSentAtUtc?.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ?? "No confirmada")</strong></div>
+            @if (!string.IsNullOrWhiteSpace(accessInfo?.PendingEmail)) { <div><span>Nuevo correo pendiente de confirmación</span><strong>@accessInfo.PendingEmail</strong></div> }
+        </div>
+        @if (canManageAccess)
+        {
+            <h3>@(accessInfo?.HasEstablishedAccess == true ? "Solicitar cambio de correo" : "Corregir correo de invitación")</h3>
+            <p>@(accessInfo?.HasEstablishedAccess == true ? "La dirección de acceso actual seguirá vigente hasta que el funcionario confirme el enlace enviado a la nueva dirección. Las solicitudes nuevas reemplazan enlaces de verificación anteriores." : "Guarde la dirección corregida y después reenvíe la invitación. Los enlaces anteriores quedarán invalidados.")</p>
+            <EditForm Model="emailChange" OnValidSubmit="ChangeEmailAsync" FormName="employee-email">
+                <DataAnnotationsValidator /><ValidationSummary />
+                <div class="form-grid"><label><span>Nuevo correo</span><InputText type="email" @bind-Value="emailChange.Email" /></label></div>
+                <button class="btn-secondary" type="submit" disabled="@emailBusy">@(accessInfo?.HasEstablishedAccess == true ? "Enviar verificación al nuevo correo" : "Guardar correo corregido")</button>
+            </EditForm>
+            <div class="logo-actions">
+            @if (accessInfo?.HasEstablishedAccess != true)
+            {
+                <p>Destinatario de la siguiente invitación: <strong>@Display(accessInfo?.Email ?? profile.General.Email)</strong></p>
+                <button class="btn-primary" @onclick="InviteAsync" disabled="@emailBusy">@(accessInfo?.Status == "Invitación pendiente" ? "Reenviar invitación" : "Enviar invitación")</button>
+            }
+            @if (accessInfo?.Status == "Activo") { <button class="btn-danger" @onclick="() => SetAccessAsync(false)">Desactivar acceso</button> }
+            else if (accessInfo?.Status == "Inactivo") { <button class="btn-secondary" @onclick="() => SetAccessAsync(true)">Reactivar acceso</button> }
+            </div>
+            @if (!string.IsNullOrWhiteSpace(manualInvitationLink)) { <p class="invitation-box"><strong>Enlace manual para @accessInfo?.Email:</strong> <a href="@manualInvitationLink">Abrir invitación</a></p> }
+            @if (accessInfo?.Status == "Sin usuario") { <h3>Asociar cuenta existente</h3><div class="form-grid"><label><span>Correo de la cuenta</span><input type="email" @bind="associateEmail" /></label></div><button class="btn-secondary" @onclick="AssociateAsync">Asociar</button> }
+            @if (accessInfo is not null && accessInfo.Status != "Sin usuario") { <h3>Roles</h3><div class="weekday-grid"><span>Employee</span><label><InputCheckbox @bind-Value="roleApprover" /> Approver</label><label><InputCheckbox @bind-Value="roleHr" /> HumanResources</label><label><InputCheckbox @bind-Value="roleTenantAdmin" /> TenantAdministrator</label></div><button class="btn-secondary" @onclick="SaveRolesAsync">Guardar roles</button> }
+        }
         </section>
     }
 }
@@ -119,7 +148,8 @@ else if (profile is not null)
     private EmployeeHistoryProfile? profile;
     private List<SalaryHistoryRow> salaryHistory = [];
     private string tab = GeneralTab;
-    private bool canViewSalary;
+    private bool canViewSalary, canManageAccess, emailBusy;
+    private EmployeeEmailForm emailChange = new();
     private bool notFound;
     private VacationSummary? vacation; private EmployeeAccessInfo? accessInfo; private string accessMessage="",manualInvitationLink="",associateEmail="";private bool accessError,roleApprover,roleHr,roleTenantAdmin;
 
@@ -134,12 +164,14 @@ else if (profile is not null)
         canViewSalary = (await AuthorizationService.AuthorizeAsync(
             authenticationState.User,
             AppPolicies.SalaryRecords)).Succeeded;
+        canManageAccess = (await AuthorizationService.AuthorizeAsync(authenticationState.User, AppPolicies.TenantAdministration)).Succeeded;
         salaryHistory = canViewSalary
             ? await Data.GetEmployeeSalaryHistoryAsync(EmploymentId)
             : [];
         vacation = await Vacations.GetSummaryAsync(EmploymentId);
         accessInfo = await Access.GetAsync(EmploymentId);
         SetRoleFlags();
+        emailChange.Email = accessInfo?.PendingEmail ?? profile!.General.Email;
     }
 
     private static string Date(DateOnly value) => value.ToString("dd/MM/yyyy");
@@ -147,7 +179,29 @@ else if (profile is not null)
     private static string Display(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
     private static string EmploymentStatus(string status) =>
         status == EmploymentStatuses.Active ? "Activo" : "Finalizado";
-    private async Task InviteAsync(){try{var result=await Access.InviteAsync(EmploymentId);accessMessage=result.Message;manualInvitationLink=result.EmailSent?"":result.InvitationLink;accessError=!result.EmailSent&&result.Message.Contains("no pudo",StringComparison.OrdinalIgnoreCase);await ReloadAccessAsync();}catch(Exception ex){accessMessage=ex.Message;accessError=true;}}
+    private async Task InviteAsync()
+    {
+        if (emailBusy) return;
+        emailBusy = true; manualInvitationLink = "";
+        try { var result = await Access.InviteAsync(EmploymentId); accessMessage = result.Message; manualInvitationLink = result.EmailSent ? "" : result.InvitationLink; accessError = !result.EmailSent; await ReloadAccessAsync(); }
+        catch (Exception ex) { accessMessage = ex.Message; accessError = true; }
+        finally { emailBusy = false; }
+    }
+    private async Task ChangeEmailAsync()
+    {
+        if (emailBusy || profile is null) return;
+        emailBusy = true; manualInvitationLink = "";
+        try
+        {
+            var result = accessInfo?.HasEstablishedAccess == true
+                ? await Access.ChangeEmailAsync(EmploymentId, emailChange.Email)
+                : await Data.UpdatePersonAsync(EmploymentId, profile.General.GivenNames, profile.General.FamilyNames, emailChange.Email, profile.General.Phone);
+            accessMessage = result.Message; accessError = result.Message.Contains("envío no está confirmado", StringComparison.OrdinalIgnoreCase);
+            await ReloadGeneralAsync(); await ReloadAccessAsync();
+        }
+        catch (Exception ex) { accessMessage = ex.Message; accessError = true; }
+        finally { emailBusy = false; }
+    }
     private async Task SetAccessAsync(bool active){try{await Access.SetActiveAsync(EmploymentId,active);accessMessage=active?"Acceso reactivado.":"Acceso desactivado.";accessError=false;await ReloadAccessAsync();}catch(Exception ex){accessMessage=ex.Message;accessError=true;}}
     private async Task AssociateAsync(){try{await Access.AssociateExistingAsync(EmploymentId,associateEmail);accessMessage="Cuenta asociada.";accessError=false;await ReloadAccessAsync();}catch(Exception ex){accessMessage=ex.Message;accessError=true;}}
     private async Task SaveRolesAsync(){try{var roles=new List<string>{AppRoles.Employee};if(roleApprover)roles.Add(AppRoles.Approver);if(roleHr)roles.Add(AppRoles.HumanResources);if(roleTenantAdmin)roles.Add(AppRoles.TenantAdministrator);await Access.SetRolesAsync(EmploymentId,roles);accessMessage="Roles actualizados.";accessError=false;await ReloadAccessAsync();}catch(Exception ex){accessMessage=ex.Message;accessError=true;}}

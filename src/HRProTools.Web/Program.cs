@@ -93,6 +93,8 @@ builder.Services.Configure<ClamAvOptions>(builder.Configuration.GetSection("Anti
 builder.Services.AddSingleton<IFileSecurityScanner, ClamAvFileSecurityScanner>();
 builder.Services.AddScoped<TenantBrandingService>();
 builder.Services.AddScoped<EmployeeAccessService>();
+builder.Services.AddScoped<EmployeeIdentityEmailService>();
+builder.Services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.FromSeconds(30));
 builder.Services.AddScoped<WorkCalendarService>();
 builder.Services.AddScoped<CompanyDayOffService>();
 builder.Services.AddScoped<VacationService>();

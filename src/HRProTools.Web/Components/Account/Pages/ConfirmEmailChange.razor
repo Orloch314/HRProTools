@@ -1,69 +1,44 @@
-﻿@page "/Account/ConfirmEmailChange"
+@page "/Account/ConfirmEmailChange"
+@using System.Security.Claims
+@inject HRProTools.Web.Services.EmployeeIdentityEmailService Emails
+@inject Microsoft.AspNetCore.Identity.SignInManager<ApplicationUser> SignInManager
 
-@using System.Text
-@using Microsoft.AspNetCore.Identity
-@using Microsoft.AspNetCore.WebUtilities
-@using HRProTools.Web.Data
-
-@inject UserManager<ApplicationUser> UserManager
-@inject SignInManager<ApplicationUser> SignInManager
-@inject IdentityRedirectManager RedirectManager
-
-<PageTitle>Confirm email change</PageTitle>
-
-<h1>Confirm email change</h1>
-
-<StatusMessage Message="@message" />
+<PageTitle>Confirmar nuevo correo - HR ProTools</PageTitle>
+<h1>Confirmar nuevo correo</h1>
+@if (message is not null)
+{
+    <div class="notice @(success ? "notice-success" : "notice-error")">@message</div>
+    <a href="Account/Login">Iniciar sesión</a>
+}
+else
+{
+    <p>Confirme que desea utilizar <strong>@Email</strong> como nueva dirección de acceso. Su contraseña no cambia.</p>
+    <EditForm Model="Input" method="post" OnSubmit="ConfirmAsync" FormName="confirm-account-email">
+        <input type="hidden" name="Input.UserId" value="@Input.UserId" />
+        <input type="hidden" name="Input.Email" value="@Input.Email" />
+        <input type="hidden" name="Input.Code" value="@Input.Code" />
+        <button class="btn-primary" type="submit">Confirmar nueva dirección</button>
+    </EditForm>
+}
 
 @code {
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+    [SupplyParameterFromQuery] public string? UserId { get; set; }
+    [SupplyParameterFromQuery] public string? Email { get; set; }
+    [SupplyParameterFromQuery] public string? Code { get; set; }
+    [SupplyParameterFromForm(FormName = "confirm-account-email")] private ConfirmationInput Input { get; set; } = default!;
     private string? message;
-
-    [CascadingParameter]
-    private HttpContext HttpContext { get; set; } = default!;
-
-    [SupplyParameterFromQuery]
-    private string? UserId { get; set; }
-
-    [SupplyParameterFromQuery]
-    private string? Email { get; set; }
-
-    [SupplyParameterFromQuery]
-    private string? Code { get; set; }
-
-    protected override async Task OnInitializedAsync()
+    private bool success;
+    protected override void OnInitialized()
     {
-        if (UserId is null || Email is null || Code is null)
-        {
-            RedirectManager.RedirectToWithStatus(
-                "Account/Login", "Error: Invalid email change confirmation link.", HttpContext);
-            return;
-        }
-
-        var user = await UserManager.FindByIdAsync(UserId);
-        if (user is null)
-        {
-            message = "Unable to find user with Id '{userId}'";
-            return;
-        }
-
-        var code = Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(Code));
-        var result = await UserManager.ChangeEmailAsync(user, Email, code);
-        if (!result.Succeeded)
-        {
-            message = "Error changing email.";
-            return;
-        }
-
-        // In our UI email and user name are one and the same, so when we update the email
-        // we need to update the user name.
-        var setUserNameResult = await UserManager.SetUserNameAsync(user, Email);
-        if (!setUserNameResult.Succeeded)
-        {
-            message = "Error changing user name.";
-            return;
-        }
-
-        await SignInManager.RefreshSignInAsync(user);
-        message = "Thank you for confirming your email change.";
+        Input ??= new();
+        if (HttpMethods.IsGet(HttpContext.Request.Method)) Input = new() { UserId = UserId, Email = Email, Code = Code };
     }
+    private async Task ConfirmAsync()
+    {
+        var result = await Emails.ConfirmAsync(Input.UserId, Input.Email, Input.Code);
+        message = result.Message; success = result.Succeeded;
+        if (success && HttpContext.User.FindFirstValue(ClaimTypes.NameIdentifier) == Input.UserId) await SignInManager.SignOutAsync();
+    }
+    public sealed class ConfirmationInput { public string? UserId { get; set; } public string? Email { get; set; } public string? Code { get; set; } }
 }

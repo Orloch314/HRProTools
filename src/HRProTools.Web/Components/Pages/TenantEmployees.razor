@@ -29,7 +29,7 @@
 @if(selected is not null)
 {
 <section class="panel editor-accent"><div class="panel-title"><h2>Editar @selected.EmployeeNumber - @selected.FullName</h2><button class="btn-secondary" @onclick="()=>selected=null">Cerrar</button></div>
-    <h3>Datos basicos</h3><div class="form-grid"><label><span>Nombres</span><input @bind="editGivenNames"/></label><label><span>Apellidos</span><input @bind="editFamilyNames"/></label><label><span>Email</span><input type="email" @bind="editEmail"/></label><label><span>Celular</span><input @bind="editPhone"/></label></div><button class="btn-primary" @onclick="UpdatePersonAsync">Guardar datos</button>
+    <h3>Datos basicos</h3><p>En cuentas activas, un nuevo correo requiere verificación; el acceso anterior se conserva hasta confirmar. Consulte el destinatario y estado en Acceso al sistema.</p><div class="form-grid"><label><span>Nombres</span><input @bind="editGivenNames"/></label><label><span>Apellidos</span><input @bind="editFamilyNames"/></label><label><span>Email</span><input type="email" @bind="editEmail"/></label><label><span>Celular</span><input @bind="editPhone"/></label></div><button class="btn-primary" @onclick="UpdatePersonAsync">Guardar datos</button>
     @if(selected.Status==EmploymentStatuses.Active)
     {
         <hr/><h3>Cambio de departamento o cargo</h3><div class="form-grid"><label><span>Departamento</span><select @bind="changeDepartmentId">@foreach(var x in ActiveDepartments.Where(x=>x.CompanyId==selected.CompanyId)){<option value="@x.Id">@x.Name</option>}</select></label><label><span>Cargo</span><select @bind="changePositionId">@foreach(var x in ActivePositions.Where(x=>x.CompanyId==selected.CompanyId)){<option value="@x.Id">@x.Name</option>}</select></label><label><span>Vigente desde</span><InputDate @bind-Value="effectiveDate"/></label></div><button class="btn-secondary" @onclick="ChangeAssignmentAsync">Registrar cambio</button>
@@ -57,7 +57,11 @@
     private async Task RunAsync(Func<Task> action,string success){try{await action();hasError=false;message=success;await LoadAsync();}catch(Exception ex){hasError=true;message=ex.Message;}}
     private async Task CreateAsync(){var employeeNumber=string.Empty;var invite=create.SendAccessInvitation;EmployeeInvitationResult? invitation=null;await RunAsync(async()=>{employeeNumber=await Data.CreateEmployeeAsync(create);if(invite){var created=(await Data.GetEmployeesAsync()).Single(x=>x.EmployeeNumber==employeeNumber);invitation=await Access.InviteAsync(created.EmploymentId);}create=new();showCreate=false;},string.Empty);if(!hasError)message=$"Funcionario registrado con legajo {employeeNumber}. {(invitation is null?string.Empty:invitation.Message)}".Trim();}
     private void Select(EmployeeRow x){selected=x;editGivenNames=x.GivenNames;editFamilyNames=x.FamilyNames;editEmail=x.Email;editPhone=x.Phone;changeDepartmentId=x.DepartmentId;changePositionId=x.PositionId;changeScheduleId=x.WorkScheduleId;newSalary=x.GrossSalary;effectiveDate=salaryDate=scheduleDate=closeDate=DateOnly.FromDateTime(DateTime.Today);closeReason="";}
-    private async Task UpdatePersonAsync()=>await RunAsync(()=>Data.UpdatePersonAsync(selected!.EmploymentId,editGivenNames,editFamilyNames,editEmail,editPhone),"Datos actualizados.");
+    private async Task UpdatePersonAsync()
+    {
+        try { var result = await Data.UpdatePersonAsync(selected!.EmploymentId, editGivenNames, editFamilyNames, editEmail, editPhone); message = result.Message; hasError = false; await LoadAsync(); }
+        catch (Exception ex) { hasError = true; message = ex.Message; }
+    }
     private async Task ChangeAssignmentAsync()=>await RunAsync(()=>Data.ChangeAssignmentAsync(selected!.EmploymentId,changeDepartmentId,changePositionId,effectiveDate),"Cambio organizativo registrado.");
     private async Task ChangeSalaryAsync()=>await RunAsync(()=>Data.ChangeSalaryAsync(selected!.EmploymentId,newSalary,salaryDate),"Historial salarial actualizado.");
     private async Task ChangeScheduleAsync()=>await RunAsync(()=>Work.AssignAsync(selected!.EmploymentId,changeScheduleId,scheduleDate),"Jornada laboral actualizada.");

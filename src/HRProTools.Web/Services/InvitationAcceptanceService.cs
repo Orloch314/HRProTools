@@ -39,8 +39,13 @@ public sealed class InvitationAcceptanceService(
             return new(false, InvalidInvitationMessage);
 
         var user = await users.FindByEmailAsync(email.Trim());
-        if (user is null || user.InvitationAcceptedAtUtc is not null || user.IsActive)
-            return new(false, InvalidInvitationMessage);
+        if (user is null) return new(false, InvalidInvitationMessage);
+        await using var gate = await AccountEmailGate.EnterAsync(db, user.TenantId, user.PersonId, user.Id, cancellationToken);
+        await db.Entry(user).ReloadAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        // Serialize activation with correction/reinvitation, then validate the fresh account/token.
+        if (user.InvitationAcceptedAtUtc is not null || user.IsActive || user.EmailConfirmed || user.PasswordHash is not null ||
+            users.NormalizeEmail(user.Email!) != users.NormalizeEmail(email.Trim())) return new(false, InvalidInvitationMessage);
 
         string token;
         try
@@ -60,7 +65,6 @@ public sealed class InvitationAcceptanceService(
         if (!tokenIsValid)
             return new(false, InvalidInvitationMessage);
 
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         try
         {
             var passwordResult = await users.ResetPasswordAsync(user, token, password);
