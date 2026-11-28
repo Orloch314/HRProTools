@@ -98,7 +98,7 @@ public sealed class EmployeeIdentityEmailService(ApplicationDbContext db, UserMa
                 Ensure(await users.SetAuthenticationTokenAsync(user, Provider, InvitationName,
                     JsonSerializer.Serialize(new InvitationDelivery(DateTimeOffset.UtcNow, "Corrected"))));
             }
-            if (user is not null && Established(user)) Ensure(await users.RemoveAuthenticationTokenAsync(user, Provider, PendingName));
+            // Saving unchanged contact details must not cancel an outstanding verification.
         }
         Audit(tenant.Id, actor, "EmployeeEmailCorrected", user?.Id ?? personId.ToString(), new { PersonId = personId, Previous = old, Requested = email, PendingVerification = activeChange });
         await local.SaveChangesAsync(ct); await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct);

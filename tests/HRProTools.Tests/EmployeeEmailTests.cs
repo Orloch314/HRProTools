@@ -84,6 +84,8 @@ public sealed class EmployeeEmailTests
         var pending = await f.InScope(async sp => await sp.GetRequiredService<EmployeeAccessService>().GetAsync(f.EmploymentId));
         Assert.Equal("verified@example.test", pending!.PendingEmail);
         var link = f.Mail.VerificationLink();
+        await f.EditAsync(f.InitialEmail); // An unrelated/general-data save preserves the pending change.
+        Assert.Equal("verified@example.test", (await f.InScope(async sp => await sp.GetRequiredService<EmployeeAccessService>().GetAsync(f.EmploymentId)))!.PendingEmail);
         Assert.True((await f.ConfirmAsync(link)).Succeeded);
         Assert.False((await f.ConfirmAsync(link)).Succeeded);
         var user = (await f.UserAsync())!;
