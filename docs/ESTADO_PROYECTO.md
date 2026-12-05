@@ -2,7 +2,7 @@
 
 **Fecha:** 05/12/2026
 **Fase actual:** Fase 5/5 - cierre funcional del MVP
-**Estado:** MVP publicado en el VPS de pruebas, incluida la corrección del código de grupo. Las auditorías y preparaciones anteriores se conservan como registros históricos.
+**Estado:** MVP publicado en el VPS de pruebas, incluidas las correcciones de correo, saldo de vacaciones y páginas de ausencias/preaviso. Las auditorías y preparaciones anteriores se conservan como registros históricos.
 
 ## Vacaciones y errores de Ausencias/Preaviso — 05/12/2026
 
@@ -11,7 +11,17 @@
 - **Saldo en la solicitud:** `/empleado/vacaciones` muestra `Saldo disponible`, `Días reservados` y `Días consumidos` antes del formulario. Se lee el ledger existente del vínculo autenticado mediante `GetSelfBalanceAsync`, sin aceptar un legajo ajeno como parámetro. Se actualiza al abrir, calcular, registrar y cancelar solicitudes; no se crean movimientos adicionales para mostrarlo.
 - Archivos: `AbsenceService.cs`, `VacationRequestService.cs`, nuevo `VacationDayText.cs`, páginas `EmployeeSelfService`, `EmployeeVacationRequests`, `TenantEmployeeDetails`, `TenantVacationPolicies`; regresiones PostgreSQL/renderizado en `VacationUiRegressionTests.cs`. Sin migraciones, cambios de aprobaciones, nuevas dependencias ni cambios en Astro.
 - Pruebas nuevas: traducción SQL con empleados activos/inactivos, orden y alcances HR/jefe/alcance vacío; renderizado de las dos páginas afectadas; saldo del funcionario antes/después de reserva/cancelación, renderizado de cifras enteras y aislamiento frente a otro funcionario; formato que conserva fracciones reales. El primer intento detectó una fecha incoherente en un período exclusivamente sintético del test; se corrigió el dato QA, sin cambiar restricciones productivas.
-- Build Release: **0 errores, 0 advertencias**. Suite Release completa: **132 superadas, 0 fallidas, 0 omitidas**, 2 min 58 s. La actualización controlada de HR se registra al finalizar. Ningún dato real se utiliza para modificar o resolver solicitudes durante las pruebas.
+- Build Release: **0 errores, 0 advertencias**. Suite Release completa: **132 superadas, 0 fallidas, 0 omitidas**, 2 min 58 s.  Ningún dato real se utiliza para modificar o resolver solicitudes durante las pruebas.
+
+### Publicación de esta corrección
+
+- Commit aplicativo publicado y activo: **`f6ea372a7ccea891f854cf0566f6d3ea62a07222`**, rama `codex/phase5-mvp-completion`, remoto oficial. Paquete `test-20261205-vacation-f6ea372.tar.gz`, SHA-256 **`7223be91054832736213e5b02db9776003985bd816e3052d88ae480894c80ce7`**; version.json sin cambios pendientes y revisión exacta de GitHub, archivo y todos sus miembros verificados antes de activar. El commit documental posterior solo registra este cierre.
+- Validación Linux local del paquete definitivo correcta (binario self-contained, login y persistencia de claves, cluster QA propio detenido al terminar). Pruebas específicas de los dos selectores y del saldo ejecutadas con PostgreSQL 18 y componentes Blazor reales, sin cuentas/datos de producción.
+- Activado `/opt/hrprotools/releases/test-20261205-vacation-f6ea372` reiniciando **solo hrprotools.service**: active/running, PID observado **965226**, NRestarts=0. Sin migraciones, nuevas tablas, cambios de SMTP ni creación de tenants ficticios en el VPS.
+- Conteos e improntas de **17 tablas** de Identity/persona/vínculo/historiales/vacaciones y solicitudes/alcances coinciden antes/después; incluyen `vacation_period`, `vacation_movement` y solicitudes de vacaciones. No se recalcularon ni redondearon datos reales. Configuración, claves persistentes, HBA, vhosts y sitio Astro permanecen idénticos.
+- Los servicios compartidos conservan PID/estado respecto al baseline del 05/12. No se reiniciaron ni recargaron PostgreSQL/Nginx ni se alteraron otras aplicaciones. Eqmatch permanece inactivo como antes, sin intervención. Las siete URLs preexistentes conservan 200/302; raíz HR/app 200 y www 308. Comprobación externa HTTPS/login y handshake WSS/BlazorPack correctos tras reiniciar HR.
+- Git excluye artefactos, datos QA y secretos; solo quedan fuera los dos mockups ajenos sin seguimiento, intactos. No se modificó historial Git de forma destructiva ni se configuraron backups/timers adicionales.
+- Cómo comprobar: recargar la aplicación; **Mis datos** muestra días sin `.00`; **Mis vacaciones** muestra el saldo antes de elegir fechas y lo actualiza después de reservar/cancelar; **Ausencias** y **Preaviso verificado** cargan el selector dentro del alcance autorizado. Las verificaciones autenticadas se realizaron en QA; no se crearon solicitudes ni se alteró una cuenta real del VPS como prueba.
 
 ## Corrección de correo e invitaciones — 28/11/2026
 
