@@ -1,8 +1,17 @@
 # Estado del proyecto HR ProTools
 
-**Fecha:** 28/11/2026
+**Fecha:** 05/12/2026
 **Fase actual:** Fase 5/5 - cierre funcional del MVP
 **Estado:** MVP publicado en el VPS de pruebas, incluida la corrección del código de grupo. Las auditorías y preparaciones anteriores se conservan como registros históricos.
+
+## Vacaciones y errores de Ausencias/Preaviso — 05/12/2026
+
+- **Causa de ambos errores:** logs del VPS del 01/12 confirman `InvalidOperationException` al traducir `AbsenceService.GetOperationalEmployeesAsync`: EF ordenaba por `Name` después de construir `AbsenceEmployeeOption`. Ese selector se reutiliza en `/tenant/ausencias` y `/tenant/permisos/preaviso`. Se ordena ahora por los campos de persona antes de la proyección, con legajo como desempate, manteniendo el filtro SQL de empresa/departamento y vínculos activos. No se oculta el error ni se habilita Development en el VPS.
+- **Días sin decimales superfluos:** `12.00` se muestra como `12` en Mis datos, ficha de vacaciones y políticas. El formato compartido conserva fracciones reales si existen en datos importados (`12.50` → `12.5`), sin redondear, truncar ni modificar PostgreSQL, saldos o reglas laborales. Salarios y cantidades de permisos no se cambian.
+- **Saldo en la solicitud:** `/empleado/vacaciones` muestra `Saldo disponible`, `Días reservados` y `Días consumidos` antes del formulario. Se lee el ledger existente del vínculo autenticado mediante `GetSelfBalanceAsync`, sin aceptar un legajo ajeno como parámetro. Se actualiza al abrir, calcular, registrar y cancelar solicitudes; no se crean movimientos adicionales para mostrarlo.
+- Archivos: `AbsenceService.cs`, `VacationRequestService.cs`, nuevo `VacationDayText.cs`, páginas `EmployeeSelfService`, `EmployeeVacationRequests`, `TenantEmployeeDetails`, `TenantVacationPolicies`; regresiones PostgreSQL/renderizado en `VacationUiRegressionTests.cs`. Sin migraciones, cambios de aprobaciones, nuevas dependencias ni cambios en Astro.
+- Pruebas nuevas: traducción SQL con empleados activos/inactivos, orden y alcances HR/jefe/alcance vacío; renderizado de las dos páginas afectadas; saldo del funcionario antes/después de reserva/cancelación, renderizado de cifras enteras y aislamiento frente a otro funcionario; formato que conserva fracciones reales. El primer intento detectó una fecha incoherente en un período exclusivamente sintético del test; se corrigió el dato QA, sin cambiar restricciones productivas.
+- Build Release: **0 errores, 0 advertencias**. Suite Release completa: **132 superadas, 0 fallidas, 0 omitidas**, 2 min 58 s. La actualización controlada de HR se registra al finalizar. Ningún dato real se utiliza para modificar o resolver solicitudes durante las pruebas.
 
 ## Corrección de correo e invitaciones — 28/11/2026
 

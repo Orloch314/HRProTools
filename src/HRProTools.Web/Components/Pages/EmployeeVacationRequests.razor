@@ -12,6 +12,15 @@
     </div>
 </div>
 
+@if (balance is not null)
+{
+    <section class="metric-grid" aria-label="Saldo de vacaciones">
+        <div class="metric-card"><span>Saldo disponible</span><strong>@VacationDayText.Format(balance.Available) días</strong></div>
+        <div class="metric-card"><span>Días reservados</span><strong>@VacationDayText.Format(balance.Reserved) días</strong></div>
+        <div class="metric-card"><span>Días consumidos</span><strong>@VacationDayText.Format(balance.Consumed) días</strong></div>
+    </section>
+}
+
 @if (!string.IsNullOrWhiteSpace(message))
 {
     <div class="notice @(hasError ? "notice-error" : "notice-success")">@message</div>
@@ -92,14 +101,22 @@
     private string message = string.Empty;
     private bool hasError;
     private bool saving;
+    private VacationBalance? balance;
 
-    protected override async Task OnInitializedAsync() => items = await Requests.GetSelfRequestsAsync();
+    protected override async Task OnInitializedAsync() => await ReloadAsync();
+
+    private async Task ReloadAsync()
+    {
+        items = await Requests.GetSelfRequestsAsync();
+        balance = await Requests.GetSelfBalanceAsync();
+    }
 
     private async Task PreviewAsync()
     {
         try
         {
             preview = await Requests.PreviewSelfAsync(startDate, endDate);
+            balance = await Requests.GetSelfBalanceAsync();
             previewRequestId = Guid.NewGuid();
             hasError = false;
             message = $"El intervalo reservará exactamente {preview.DaysToReserve} días.";
@@ -124,7 +141,7 @@
         try
         {
             await Requests.CreateSelfAsync(previewRequestId, preview.StartDate, preview.EndDate);
-            items = await Requests.GetSelfRequestsAsync();
+            await ReloadAsync();
             preview = null;
             hasError = false;
             message = "Solicitud registrada y saldo reservado según FIFO.";
@@ -145,7 +162,7 @@
         try
         {
             await Requests.CancelSelfAsync(requestId);
-            items = await Requests.GetSelfRequestsAsync();
+            await ReloadAsync();
             hasError = false;
             message = "Solicitud cancelada y asignaciones originales revertidas.";
         }

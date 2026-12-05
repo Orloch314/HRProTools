@@ -112,6 +112,13 @@ public sealed class VacationRequestService(
         return request.Id;
     }
 
+    public async Task<VacationBalance> GetSelfBalanceAsync(CancellationToken cancellationToken = default)
+    {
+        var link = await workflowService.GetSelfLinkAsync(cancellationToken);
+        await using var db = tenantFactory.Create(link.SchemaName);
+        return await VacationLedgerQueries.GetEmploymentBalanceAsync(db, link.EmploymentId, cancellationToken);
+    }
+
     public async Task<List<VacationRequestListItem>> GetSelfRequestsAsync(CancellationToken cancellationToken = default)
     {
         var link = await workflowService.GetSelfLinkAsync(cancellationToken);

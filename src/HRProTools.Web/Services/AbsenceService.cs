@@ -48,10 +48,12 @@ public sealed class AbsenceService(
             .Where(x => x.Status == EmploymentStatuses.Active &&
                 ((actor.IsHumanResources && scope.CompanyIds.Contains(x.CompanyId)) ||
                  (actor.IsApprover && db.EmploymentAssignments.Any(a => a.EmploymentId == x.Id && a.ValidTo == null && scope.DepartmentIds.Contains(a.DepartmentId)))))
+            .OrderBy(x => x.Person.GivenNames + " " + x.Person.FamilyNames)
+            .ThenBy(x => x.EmployeeNumber)
             .Select(x => new AbsenceEmployeeOption(
                 x.Id, x.EmployeeNumber, x.Person.GivenNames + " " + x.Person.FamilyNames, x.Company.LegalName,
                 db.EmploymentAssignments.Where(a => a.EmploymentId == x.Id && a.ValidTo == null).Select(a => a.Department.Name).Single()))
-            .OrderBy(x => x.Name).ToListAsync(ct);
+            .ToListAsync(ct);
     }
 
     public async Task<Guid> CreateOperationalAsync(Guid employmentId, DateOnly start, DateOnly end, string declaredType, string reason, bool confirmConflict, CancellationToken ct = default)
